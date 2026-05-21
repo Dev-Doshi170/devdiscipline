@@ -3,6 +3,7 @@
 import { Check, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useUIMode } from "@/context/UIModeContext";
 import { cn } from "@/lib/utils";
 
 type HabitCellProps = {
@@ -22,6 +23,8 @@ export function HabitCell({
   loading,
   onToggle,
 }: HabitCellProps) {
+  const { isDev } = useUIMode();
+
   return (
     <Button
       type="button"
@@ -30,9 +33,10 @@ export function HabitCell({
       disabled={disabled || loading}
       onClick={onToggle}
       className={cn(
-        "h-8 w-8 rounded-md border border-border bg-muted/50 p-0 font-mono transition-all",
+        "h-8 w-8 border border-border bg-muted/50 p-0 font-mono transition-all duration-200 hover:scale-105 active:scale-95",
+        isDev ? "rounded-none" : "rounded-full",
         isToday && "ring-2 ring-primary ring-offset-2 ring-offset-background",
-        completed && "border-transparent text-white hover:opacity-90",
+        completed && "border-transparent text-primary-foreground shadow-[var(--shadow)] hover:opacity-95",
         disabled && "cursor-not-allowed opacity-40",
       )}
       style={completed ? { backgroundColor: color } : undefined}

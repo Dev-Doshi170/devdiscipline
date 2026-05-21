@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { HabitCell } from "@/components/HabitCell";
 import { Button } from "@/components/ui/button";
+import { useUIMode } from "@/context/UIModeContext";
 import type { Habit, HabitLog } from "@/lib/points";
 import { getHabitWeeklyProgress, hasCompletedHabitOnDate } from "@/lib/points";
 import { cn } from "@/lib/utils";
@@ -25,13 +26,19 @@ export function HabitGrid({
   togglingKey,
   onToggle,
 }: HabitGridProps) {
+  const { isDev } = useUIMode();
+
   if (habits.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center">
+      <div className="mode-card border-dashed p-8 text-center">
         <div className="text-4xl">🌱</div>
-        <h2 className="mt-4 text-xl font-semibold">No habits to track yet</h2>
+        <h2 className="mt-4 text-xl font-semibold">
+          {isDev ? "NO_HABITS_FOUND" : "No tiny rituals yet"}
+        </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Add habits before marking daily progress.
+          {isDev
+            ? "Add habits before marking daily progress."
+            : "Add a soft habit and start collecting tiny wins together."}
         </p>
         <Button asChild className="mt-5">
           <Link href="/habits">Add habit</Link>
@@ -41,15 +48,15 @@ export function HabitGrid({
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card">
+    <div className={cn("mode-card overflow-x-auto", !isDev && "p-1")}>
       <div
-        className="grid min-w-max font-mono text-sm"
+        className={cn("grid min-w-max text-sm", isDev ? "font-mono" : "font-sans")}
         style={{
           gridTemplateColumns: `minmax(11rem, 1.4fr) repeat(${dates.length}, 2.5rem)`,
         }}
       >
-        <div className="sticky left-0 z-20 border-b border-r border-border bg-card p-3 font-sans font-semibold">
-          Habit
+        <div className="sticky left-0 z-20 border-b border-r border-border bg-card p-3 font-semibold">
+          {isDev ? "HABIT.EXE" : "Habit"}
         </div>
         {dates.map((date) => (
           <div
@@ -69,11 +76,11 @@ export function HabitGrid({
               const weeklyProgress = getHabitWeeklyProgress(habit, logs, today);
 
               return (
-                <div className="sticky left-0 z-10 flex items-center gap-3 border-r border-border bg-card p-3 font-sans">
+                <div className="sticky left-0 z-10 flex items-center gap-3 border-r border-border bg-card p-3">
                   <span className="text-xl">{habit.icon ?? "✅"}</span>
                   <div className="min-w-0">
                     <span className="block max-w-[8rem] truncate font-medium">
-                      {habit.name}
+                      {isDev ? habit.name.toUpperCase().replaceAll(" ", "_") : habit.name}
                     </span>
                     <span
                       className={cn(
@@ -81,8 +88,10 @@ export function HabitGrid({
                         weeklyProgress.isComplete && "text-emerald-600",
                       )}
                     >
-                      {weeklyProgress.completed}/{weeklyProgress.target}
-                      {weeklyProgress.isComplete ? " ⭐" : ""}
+                      {isDev
+                        ? `> ${weeklyProgress.completed}/${weeklyProgress.target}`
+                        : `${weeklyProgress.completed}/${weeklyProgress.target}`}
+                      {weeklyProgress.isComplete ? (isDev ? " ✓" : " ⭐") : ""}
                     </span>
                   </div>
                 </div>

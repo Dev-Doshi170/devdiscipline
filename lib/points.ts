@@ -25,14 +25,42 @@ export type DailyPoints = {
   log_date: string;
   base_points: number;
   streak_bonus: number;
+  todo_points: number;
   total_points: number;
   current_streak: number;
 };
 
 export type DailyPointSummary = Pick<
   DailyPoints,
-  "base_points" | "streak_bonus" | "total_points" | "current_streak"
+  | "base_points"
+  | "streak_bonus"
+  | "todo_points"
+  | "total_points"
+  | "current_streak"
 >;
+
+export type TodoType = "today" | "week" | "month";
+
+export type Todo = {
+  id: string;
+  user_id: string;
+  title: string;
+  description?: string | null;
+  type: TodoType;
+  completed: boolean;
+  completed_at?: string | null;
+  due_date: string;
+  created_at: string;
+};
+
+type RewardRedemptionRow = {
+  reward_id: string;
+};
+
+type RewardCostRow = {
+  id: string;
+  cost_points: number;
+};
 
 export type ChartPoint = {
   date: string;
@@ -47,8 +75,12 @@ export type CompletionPoint = {
 };
 
 const BASE_POINTS = 10;
-const WEEKLY_TARGET_BONUS = 20;
 const DEFAULT_WEEKLY_TARGET = 7;
+const TODO_POINTS_BY_TYPE: Record<TodoType, number> = {
+  today: 15,
+  week: 30,
+  month: 50,
+};
 
 export function formatDate(date: Date) {
   const year = date.getFullYear();
@@ -85,6 +117,18 @@ export function getWeekEnd(date: string) {
   return addDays(getWeekStart(date), 6);
 }
 
+export function getTodoDueDate(type: TodoType, referenceDate = new Date()) {
+  if (type === "today") return formatDate(referenceDate);
+
+  if (type === "week") {
+    return getWeekEnd(formatDate(referenceDate));
+  }
+
+  return formatDate(
+    new Date(referenceDate.getFullYear(), referenceDate.getMonth() + 1, 0),
+  );
+}
+
 function getWeeklyTarget(habit: Habit) {
   return habit.weekly_target ?? DEFAULT_WEEKLY_TARGET;
 }
@@ -112,12 +156,26 @@ export function hasCompletedHabitOnDate(
   habitId: string,
   logs: HabitLog[],
   date: string,
+  freezeDates: string[] = [],
 ) {
+  if (freezeDates.includes(date)) return true;
+
   return logs.some(
     (log) =>
       log.habit_id === habitId &&
       log.log_date === date &&
       log.completed === true,
+  );
+}
+
+export function areAllHabitsCompletedOnDate(
+  habits: Habit[],
+  logs: HabitLog[],
+  date: string,
+) {
+  return (
+    habits.length > 0 &&
+    habits.every((habit) => hasCompletedHabitOnDate(habit.id, logs, date))
   );
 }
 
@@ -143,32 +201,11 @@ export function getHabitWeeklyProgress(
   };
 }
 
-function hitWeeklyTargetOnDate(habit: Habit, logs: HabitLog[], date: string) {
-  if (!hasCompletedHabitOnDate(habit.id, logs, date)) return false;
-
-  const previousDay = addDays(date, -1);
-  const weekStart = getWeekStart(date);
-  const previousCompleted =
-    previousDay < weekStart
-      ? 0
-      : logs.filter(
-          (log) =>
-            log.habit_id === habit.id &&
-            log.completed === true &&
-            log.log_date >= weekStart &&
-            log.log_date <= previousDay,
-        ).length;
-
-  return (
-    previousCompleted < getWeeklyTarget(habit) &&
-    getHabitWeeklyProgress(habit, logs, date).isComplete
-  );
-}
-
 export function getHabitStreak(
   habit: Habit | string,
   logs: HabitLog[],
   date: string,
+  freezeDates: string[] = [],
 ) {
   const habitId = typeof habit === "string" ? habit : habit.id;
   const weeklyTarget =
@@ -189,7 +226,7 @@ export function getHabitStreak(
   let streak = 0;
   let cursor = date;
 
-  while (hasCompletedHabitOnDate(habitId, logs, cursor)) {
+  while (hasCompletedHabitOnDate(habitId, logs, cursor, freezeDates)) {
     streak += 1;
     cursor = addDays(cursor, -1);
   }
@@ -201,42 +238,53 @@ export function getCurrentAllHabitsStreak(
   habits: Habit[],
   logs: HabitLog[],
   date: string,
+  freezeDates: string[] = [],
 ) {
   if (habits.length === 0) return 0;
 
-  return Math.min(...habits.map((habit) => getHabitStreak(habit, logs, date)));
+  return Math.min(...habits.map((habit) => getHabitStreak(habit, logs, date, freezeDates)));
 }
 
 export function calculateDailyPoints({
   habits,
   logs,
   date,
+  completedTodosForDate = [],
+  rewardCostsForDate = 0,
+  freezeDates = [],
 }: {
   habits: Habit[];
   logs: HabitLog[];
   date: string;
+  completedTodosForDate?: Todo[];
+  rewardCostsForDate?: number;
+  freezeDates?: string[];
 }): DailyPointSummary {
-  const completedHabits = habits.filter((habit) =>
-    hasCompletedHabitOnDate(habit.id, logs, date),
+  const completedHabitIds = new Set(
+    logs
+      .filter(
+        (log) =>
+          log.completed === true &&
+          hasCompletedHabitOnDate(log.habit_id, logs, date, freezeDates),
+      )
+      .map((log) => log.habit_id),
   );
-  const basePoints = completedHabits.length * BASE_POINTS;
-  const streakBonus = completedHabits.reduce((total, habit) => {
-    const weeklyTargetBonus = hitWeeklyTargetOnDate(habit, logs, date)
-      ? WEEKLY_TARGET_BONUS
-      : 0;
-
-    return (
-      total +
-      getStreakBonus(getHabitStreak(habit, logs, date)) +
-      weeklyTargetBonus
-    );
-  }, 0);
+  const basePoints = completedHabitIds.size * BASE_POINTS;
+  const streakBonus = 0;
+  const todoPoints = Math.max(
+    0,
+    completedTodosForDate.reduce(
+      (total, todo) => total + TODO_POINTS_BY_TYPE[todo.type],
+      0,
+    ),
+  );
 
   return {
     base_points: basePoints,
     streak_bonus: streakBonus,
-    total_points: basePoints + streakBonus,
-    current_streak: getCurrentAllHabitsStreak(habits, logs, date),
+    todo_points: todoPoints,
+    total_points: Math.max(0, basePoints + streakBonus + todoPoints - rewardCostsForDate),
+    current_streak: getCurrentAllHabitsStreak(habits, logs, date, freezeDates),
   };
 }
 
@@ -284,8 +332,11 @@ export async function recalculateAndUpsertDailyPoints(
   userId: string,
   date: string,
 ) {
-  const [{ data: habits, error: habitsError }, { data: logs, error: logsError }] =
-    await Promise.all([
+  const [
+    { data: habits, error: habitsError },
+    { data: logs, error: logsError },
+    { data: todos, error: todosError },
+  ] = await Promise.all([
       client
         .from("habits")
         .select("id,user_id,name,icon,color,weekly_target,created_at")
@@ -295,15 +346,66 @@ export async function recalculateAndUpsertDailyPoints(
         .select("id,user_id,habit_id,log_date,completed,created_at")
         .eq("user_id", userId)
         .lte("log_date", date),
+      client
+        .from("todos")
+        .select(
+          "id,user_id,title,description,type,completed,completed_at,due_date,created_at",
+        )
+        .eq("user_id", userId)
+        .eq("completed", true)
+        .gte("completed_at", `${date}T00:00:00`)
+        .lt("completed_at", `${addDays(date, 1)}T00:00:00`),
     ]);
 
   if (habitsError) throw habitsError;
   if (logsError) throw logsError;
+  if (todosError) throw todosError;
+
+  const { data: redemptions, error: redemptionsError } = await client
+    .from("reward_redemptions")
+    .select("reward_id")
+    .eq("redeemed_by", userId)
+    .gte("redeemed_at", `${date}T00:00:00`)
+    .lt("redeemed_at", `${addDays(date, 1)}T00:00:00`);
+
+  if (redemptionsError) throw redemptionsError;
+
+  const rewardIds = ((redemptions ?? []) as RewardRedemptionRow[]).map(
+    (redemption) => redemption.reward_id,
+  );
+  let rewardCostsForDate = 0;
+
+  if (rewardIds.length > 0) {
+    const { data: rewards, error: rewardsError } = await client
+      .from("rewards")
+      .select("id,cost_points")
+      .in("id", rewardIds);
+
+    if (rewardsError) throw rewardsError;
+
+    rewardCostsForDate = ((rewards ?? []) as RewardCostRow[]).reduce(
+      (total, reward) => total + reward.cost_points,
+      0,
+    );
+  }
+
+  const { data: freezes, error: freezesError } = await client
+    .from("streak_freezes")
+    .select("freeze_date")
+    .eq("saved_user", userId)
+    .lte("freeze_date", date);
+
+  if (freezesError) throw freezesError;
 
   const summary = calculateDailyPoints({
     habits: (habits ?? []) as Habit[],
     logs: (logs ?? []) as HabitLog[],
     date,
+    completedTodosForDate: (todos ?? []) as Todo[],
+    rewardCostsForDate,
+    freezeDates: ((freezes ?? []) as Array<{ freeze_date: string }>).map(
+      (freeze) => freeze.freeze_date,
+    ),
   });
 
   const { data, error } = await client

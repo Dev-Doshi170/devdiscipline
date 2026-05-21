@@ -1,0 +1,68 @@
+html.mode-dev {
+  --bg-primary: #0a0a0a;
+  --bg-secondary: #111111;
+  --bg-card: #1a1a1a;
+  --border: #2a2a2a;
+  --accent: #f97316;
+  --accent-2: #3b82f6;
+  --text-primary: #ffffff;
+  --text-secondary: #888888;
+  --text-muted: #444444;
+  --font-primary: "JetBrains Mono", monospace;
+  --font-display: "JetBrains Mono", monospace;
+  --radius: 4px;
+  --shadow: 0 0 20px rgba(249, 115, 22, 0.1);
+  --glass: rgba(255, 255, 255, 0.03);
+  --success: #22c55e;
+}
+
+html.mode-dev body {
+  background:
+    radial-gradient(circle at top right, rgba(249, 115, 22, 0.08), transparent 32rem),
+    var(--bg-primary);
+  font-family: var(--font-primary);
+}
+
+html.mode-dev .mode-card {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+}
+
+html.mode-dev .mode-label {
+  font-family: var(--font-primary);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+html.mode-dev .mode-progress-track {
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--bg-secondary);
+}
+
+html.mode-dev .mode-progress-fill {
+  height: 100%;
+  border-radius: 0;
+  background: var(--accent);
+}
+
+html.mode-dev .terminal-success {
+  color: var(--success);
+  font-family: var(--font-primary);
+}
+
+html.mode-dev .dev-achievement-glow {
+  animation: dev-achievement-glow 1.8s ease-in-out infinite alternate;
+}
+
+@keyframes dev-achievement-glow {
+  from {
+    box-shadow: 0 0 12px rgba(249, 115, 22, 0.18);
+  }
+  to {
+    box-shadow: 0 0 32px rgba(249, 115, 22, 0.42);
+  }
+}

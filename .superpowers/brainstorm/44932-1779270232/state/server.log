@@ -1,0 +1,5 @@
+{"type":"server-started","port":55724,"host":"127.0.0.1","url_host":"localhost","url":"http://localhost:55724","screen_dir":"/Users/ztlab92/Desktop/devdiscipline/.superpowers/brainstorm/44932-1779270232/content","state_dir":"/Users/ztlab92/Desktop/devdiscipline/.superpowers/brainstorm/44932-1779270232/state"}
+{"type":"screen-added","file":"/Users/ztlab92/Desktop/devdiscipline/.superpowers/brainstorm/44932-1779270232/content/visual-style.html"}
+{"type":"screen-added","file":"/Users/ztlab92/Desktop/devdiscipline/.superpowers/brainstorm/44932-1779270232/content/waiting-scope.html"}
+{"type":"screen-added","file":"/Users/ztlab92/Desktop/devdiscipline/.superpowers/brainstorm/44932-1779270232/content/dashboard-system.html"}
+{"type":"server-stopped","reason":"idle timeout"}

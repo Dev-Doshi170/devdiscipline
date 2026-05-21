@@ -11,19 +11,24 @@ import {
 } from "recharts";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useUIMode } from "@/context/UIModeContext";
 import type { CompletionPoint } from "@/lib/points";
 
 export function CompletionChart({ data }: { data: CompletionPoint[] }) {
+  const { isDev } = useUIMode();
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Weekly Target Completion</CardTitle>
+        <CardTitle className={isDev ? "mode-label text-sm text-orange-400" : undefined}>
+          {isDev ? "COMPLETION_TRACE" : "Weekly bloom progress"}
+        </CardTitle>
       </CardHeader>
       <CardContent>
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+              <CartesianGrid strokeDasharray={isDev ? "1 8" : "3 3"} opacity={isDev ? 0.12 : 0.2} />
               <XAxis
                 dataKey="day"
                 tickLine={false}
@@ -42,16 +47,16 @@ export function CompletionChart({ data }: { data: CompletionPoint[] }) {
                 contentStyle={{
                   background: "var(--card)",
                   border: "1px solid var(--border)",
-                  borderRadius: "0.75rem",
+                  borderRadius: "var(--radius)",
                   color: "var(--card-foreground)",
                 }}
               />
               <Line
                 type="monotone"
                 dataKey="completion"
-                stroke="var(--primary)"
+                stroke={isDev ? "var(--accent)" : "var(--mauli-chart-lavender)"}
                 strokeWidth={3}
-                dot={{ r: 3, fill: "var(--primary)" }}
+                dot={{ r: 3, fill: isDev ? "var(--primary)" : "var(--mauli-chart-pink)" }}
                 activeDot={{ r: 5 }}
               />
             </LineChart>

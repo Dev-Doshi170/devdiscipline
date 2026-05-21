@@ -11,19 +11,24 @@ import {
 } from "recharts";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useUIMode } from "@/context/UIModeContext";
 import type { ChartPoint } from "@/lib/points";
 
 export function PointsChart({ data }: { data: ChartPoint[] }) {
+  const { isDev } = useUIMode();
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Daily Total Points</CardTitle>
+        <CardTitle className={isDev ? "mode-label text-sm text-orange-400" : undefined}>
+          {isDev ? "POINTS_STREAM" : "Daily tiny wins"}
+        </CardTitle>
       </CardHeader>
       <CardContent>
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+              <CartesianGrid strokeDasharray={isDev ? "1 8" : "3 3"} opacity={isDev ? 0.12 : 0.2} />
               <XAxis
                 dataKey="day"
                 tickLine={false}
@@ -40,11 +45,15 @@ export function PointsChart({ data }: { data: ChartPoint[] }) {
                 contentStyle={{
                   background: "var(--card)",
                   border: "1px solid var(--border)",
-                  borderRadius: "0.75rem",
+                  borderRadius: "var(--radius)",
                   color: "var(--card-foreground)",
                 }}
               />
-              <Bar dataKey="total_points" fill="var(--primary)" radius={[6, 6, 0, 0]} />
+              <Bar
+                dataKey="total_points"
+                fill={isDev ? "var(--accent)" : "var(--mauli-chart-pink)"}
+                radius={isDev ? [0, 0, 0, 0] : [12, 12, 0, 0]}
+              />
             </BarChart>
           </ResponsiveContainer>
         </div>

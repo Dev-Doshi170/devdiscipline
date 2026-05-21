@@ -4,6 +4,7 @@ create table daily_points (
   log_date date not null,
   base_points integer default 0,
   streak_bonus integer default 0,
+  todo_points integer default 0,
   total_points integer default 0,
   current_streak integer default 0,
   unique(user_id, log_date)
