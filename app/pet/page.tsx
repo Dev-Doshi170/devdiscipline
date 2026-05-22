@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ConnectPartnerPrompt } from "@/components/ConnectPartnerPrompt";
 import { CouplePet } from "@/components/CouplePet";
 import type { Couple } from "@/lib/coupleXP";
-import { getCurrentCouple, type CouplePetRecord } from "@/lib/couples";
+import { ensureCouplePet, getCurrentCouple, type CouplePetRecord } from "@/lib/couples";
 import { supabase } from "@/lib/supabase";
 
 export default function PetPage() {
@@ -24,15 +24,7 @@ export default function PetPage() {
 
     if (!currentCouple) return;
 
-    const { data, error: petError } = await supabase
-      .from("couple_pet")
-      .select("id,couple_id,pet_type,pet_name,health,last_fed,updated_at")
-      .eq("couple_id", currentCouple.id)
-      .maybeSingle();
-
-    if (petError) throw petError;
-
-    setPet(data as CouplePetRecord | null);
+    setPet(await ensureCouplePet(supabase, currentCouple.id));
   }
 
   useEffect(() => {

@@ -84,6 +84,8 @@ export type CouplePetRecord = {
   updated_at: string;
 };
 
+const COUPLE_PET_COLUMNS = "id,couple_id,pet_type,pet_name,health,last_fed,updated_at";
+
 export const DEFAULT_REWARDS: Array<{
   title: string;
   cost_points: number;
@@ -120,6 +122,10 @@ export function generateInviteCode() {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
+function getDefaultPetName(petType: PetType) {
+  return petType === "plant" ? "Love Plant" : "Love Pet";
+}
+
 export async function getCurrentCouple(client: SupabaseClient, userId: string) {
   const { data, error } = await client
     .from("couples")
@@ -130,6 +136,36 @@ export async function getCurrentCouple(client: SupabaseClient, userId: string) {
   if (error) throw error;
 
   return data as Couple | null;
+}
+
+export async function ensureCouplePet(
+  client: SupabaseClient,
+  coupleId: string,
+  petType: PetType = "plant",
+) {
+  const { data: existingPet, error: existingPetError } = await client
+    .from("couple_pet")
+    .select(COUPLE_PET_COLUMNS)
+    .eq("couple_id", coupleId)
+    .maybeSingle();
+
+  if (existingPetError) throw existingPetError;
+  if (existingPet) return existingPet as CouplePetRecord;
+
+  const { data: createdPet, error: createdPetError } = await client
+    .from("couple_pet")
+    .insert({
+      couple_id: coupleId,
+      pet_type: petType,
+      pet_name: getDefaultPetName(petType),
+      health: 100,
+    })
+    .select(COUPLE_PET_COLUMNS)
+    .single();
+
+  if (createdPetError) throw createdPetError;
+
+  return createdPet as CouplePetRecord;
 }
 
 export async function getPartnerProfile(
@@ -202,7 +238,7 @@ export async function seedCoupleDefaults(
     client.from("couple_pet").insert({
       couple_id: coupleId,
       pet_type: petType,
-      pet_name: petType === "plant" ? "Love Plant" : "Love Pet",
+      pet_name: getDefaultPetName(petType),
       health: 100,
     }),
     ensureCoupleXP(client, coupleId),

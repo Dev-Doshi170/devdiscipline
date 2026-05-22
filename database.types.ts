@@ -281,34 +281,43 @@ export type Database = {
       }
       memory_timeline: {
         Row: {
+          caption: string | null
           couple_id: string
           created_at: string | null
           description: string | null
+          embedding: string | null
           id: string
           milestone_date: string | null
           milestone_type: string | null
           photo_url: string | null
           title: string
+          video_url: string | null
         }
         Insert: {
+          caption?: string | null
           couple_id: string
           created_at?: string | null
           description?: string | null
+          embedding?: string | null
           id?: string
           milestone_date?: string | null
           milestone_type?: string | null
           photo_url?: string | null
           title: string
+          video_url?: string | null
         }
         Update: {
+          caption?: string | null
           couple_id?: string
           created_at?: string | null
           description?: string | null
+          embedding?: string | null
           id?: string
           milestone_date?: string | null
           milestone_type?: string | null
           photo_url?: string | null
           title?: string
+          video_url?: string | null
         }
         Relationships: [
           {
@@ -749,7 +758,24 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      match_memories: {
+        Args: {
+          match_count?: number
+          match_couple_id: string
+          query_embedding: string
+        }
+        Returns: {
+          caption: string
+          description: string
+          id: string
+          milestone_date: string
+          milestone_type: string
+          photo_url: string
+          similarity: number
+          title: string
+          video_url: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

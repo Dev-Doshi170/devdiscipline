@@ -2,20 +2,25 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { Plus } from "lucide-react";
 
+import { AddMemoryModal, type AddMemoryInput } from "@/components/AddMemoryModal";
+import { AskMemoriesSection } from "@/components/AskMemoriesSection";
 import { ConnectPartnerPrompt } from "@/components/ConnectPartnerPrompt";
 import { MemoryTimeline } from "@/components/MemoryTimeline";
 import { SecretMessageCard } from "@/components/SecretMessageCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import type { Tables } from "@/database.types";
 import type { Couple } from "@/lib/coupleXP";
 import { calculateCoupleLevel, fetchCoupleXP } from "@/lib/coupleXP";
+import { getCurrentCouple, type SecretMessage } from "@/lib/couples";
 import {
-  getCurrentCouple,
-  type MemoryEntry,
-  type SecretMessage,
-} from "@/lib/couples";
+  queryMemories,
+  saveMemoryWithEmbedding,
+  type MemorySource,
+} from "@/lib/memoryEmbed";
 import {
   formatDate,
   getCurrentAllHabitsStreak,
@@ -34,6 +39,9 @@ const unlockOptions = [
 ];
 
 const memoryMediaBucket = "memory-media";
+const memoryVideoBucket = "memory-videos";
+
+type MemoryRow = Tables<"memory_timeline">;
 
 function getMemoryMediaPath(coupleId: string, userId: string, file: File) {
   const extension = file.name.includes(".") ? file.name.split(".").pop() : "";
@@ -48,19 +56,36 @@ function getMemoryMediaPath(coupleId: string, userId: string, file: File) {
   return `${coupleId}/${userId}/${fileName}`;
 }
 
+function getMemoryVideoPath(coupleId: string, memoryId: string, file: File) {
+  const extension = file.name.includes(".") ? file.name.split(".").pop() : "";
+  const safeExtension = extension || file.type.split("/")[1] || "mp4";
+
+  return `${coupleId}/${memoryId}.${safeExtension.toLowerCase()}`;
+}
+
 export default function MemoriesPage() {
   const router = useRouter();
   const [userId, setUserId] = useState("");
   const [couple, setCouple] = useState<Couple | null>(null);
-  const [memories, setMemories] = useState<MemoryEntry[]>([]);
+  const [memories, setMemories] = useState<MemoryRow[]>([]);
   const [messages, setMessages] = useState<SecretMessage[]>([]);
   const [secretText, setSecretText] = useState("");
   const [unlockCondition, setUnlockCondition] = useState(unlockOptions[0]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [indexing, setIndexing] = useState(false);
   const [secretSaving, setSecretSaving] = useState(false);
   const [error, setError] = useState("");
+  const [memoryFormError, setMemoryFormError] = useState("");
+  const [notice, setNotice] = useState("");
   const [unlockedNotice, setUnlockedNotice] = useState("");
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [sources, setSources] = useState<MemorySource[]>([]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [addMemoryOpen, setAddMemoryOpen] = useState(false);
+
+  const searchReady = memories.some((memory) => memory.embedding !== null);
 
   const loadMemories = useCallback(async (activeUserId: string) => {
     const currentCouple = await getCurrentCouple(supabase, activeUserId);
@@ -74,7 +99,7 @@ export default function MemoriesPage() {
     ] = await Promise.all([
       supabase
         .from("memory_timeline")
-        .select("id,couple_id,title,description,milestone_type,photo_url,milestone_date,created_at")
+        .select("id,couple_id,title,description,milestone_type,photo_url,video_url,caption,embedding,milestone_date,created_at")
         .eq("couple_id", currentCouple.id)
         .order("milestone_date", { ascending: false }),
       supabase
@@ -161,7 +186,7 @@ export default function MemoriesPage() {
       setUnlockedNotice("❤️ A secret message was unlocked");
     }
 
-    setMemories((memoryData ?? []) as MemoryEntry[]);
+    setMemories((memoryData ?? []) as MemoryRow[]);
     setMessages(
       currentMessages.map((message) =>
         shouldUnlockIds.includes(message.id)
@@ -193,30 +218,48 @@ export default function MemoriesPage() {
     });
   }, [loadMemories, router]);
 
-  async function createMemory(entry: {
-    title: string;
-    description: string | null;
-    media_file: File | null;
-  }) {
-    if (!couple) return false;
-    setSaving(true);
+  const askMemoryQuestion = useCallback(async () => {
+    if (!couple || !question.trim()) return;
+
+    setAiLoading(true);
     setError("");
 
     try {
-      let photoUrl: string | null = null;
+      const result = await queryMemories(question.trim(), couple.id);
+      setAnswer(result.answer);
+      setSources(result.sources);
+    } catch {
+      setError("Could not search memories. Please try again.");
+    } finally {
+      setAiLoading(false);
+    }
+  }, [couple, question]);
 
-      if (entry.media_file) {
-        const mediaPath = getMemoryMediaPath(couple.id, userId, entry.media_file);
+  async function createMemory(entry: AddMemoryInput) {
+    if (!couple) return false;
+    setSaving(true);
+    setIndexing(false);
+    setError("");
+    setMemoryFormError("");
+    setNotice("");
+
+    try {
+      const memoryId = crypto.randomUUID();
+      let photoUrl: string | null = null;
+      let videoUrl: string | null = null;
+
+      if (entry.mediaFile && entry.mediaFile.type.startsWith("image/")) {
+        const mediaPath = getMemoryMediaPath(couple.id, userId, entry.mediaFile);
         const { error: uploadError } = await supabase.storage
           .from(memoryMediaBucket)
-          .upload(mediaPath, entry.media_file, {
+          .upload(mediaPath, entry.mediaFile, {
             cacheControl: "3600",
-            contentType: entry.media_file.type,
+            contentType: entry.mediaFile.type,
             upsert: false,
           });
 
         if (uploadError) {
-          setError(uploadError.message);
+          setMemoryFormError("Failed to save memory. Please try again.");
           return false;
         }
 
@@ -224,26 +267,67 @@ export default function MemoriesPage() {
         photoUrl = data.publicUrl;
       }
 
-      const { error: insertError } = await supabase.from("memory_timeline").insert({
-        couple_id: couple.id,
-        description: entry.description,
-        milestone_date: formatDate(new Date()),
-        milestone_type: "manual",
-        photo_url: photoUrl,
-        title: entry.title,
-      });
+      if (entry.mediaFile && entry.mediaFile.type.startsWith("video/")) {
+        const videoPath = getMemoryVideoPath(couple.id, memoryId, entry.mediaFile);
+        const { error: uploadError } = await supabase.storage
+          .from(memoryVideoBucket)
+          .upload(videoPath, entry.mediaFile, {
+            cacheControl: "3600",
+            contentType: entry.mediaFile.type,
+            upsert: true,
+          });
+
+        if (uploadError) {
+          setMemoryFormError("Failed to save memory. Please try again.");
+          return false;
+        }
+
+        const { data } = supabase.storage.from(memoryVideoBucket).getPublicUrl(videoPath);
+        videoUrl = data.publicUrl;
+      }
+
+      const { data: newMemory, error: insertError } = await supabase
+        .from("memory_timeline")
+        .insert({
+          id: memoryId,
+          couple_id: couple.id,
+          description: entry.description,
+          milestone_date: entry.milestoneDate,
+          milestone_type: entry.milestoneType,
+          photo_url: photoUrl,
+          video_url: videoUrl,
+          title: entry.title,
+        })
+        .select("id")
+        .single();
 
       if (insertError) {
-        setError(insertError.message);
+        setMemoryFormError("Failed to save memory. Please try again.");
         return false;
       }
 
+      try {
+        setIndexing(true);
+        await saveMemoryWithEmbedding({
+          coupleId: couple.id,
+          description: entry.description,
+          mediaFile: entry.mediaFile,
+          memoryId: newMemory.id,
+          title: entry.title,
+        });
+        setNotice("Memory saved!");
+      } catch {
+        setNotice("Search indexing failed, memory saved without search");
+      }
+
       await loadMemories(userId);
+      setAddMemoryOpen(false);
       return true;
-    } catch (createError) {
-      setError(createError instanceof Error ? createError.message : "Unable to save memory.");
+    } catch {
+      setMemoryFormError("Failed to save memory. Please try again.");
       return false;
     } finally {
+      setIndexing(false);
       setSaving(false);
     }
   }
@@ -293,16 +377,47 @@ export default function MemoriesPage() {
           {error}
         </p>
       )}
+      {notice && (
+        <p className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm text-primary">
+          {notice}
+        </p>
+      )}
       {!couple ? (
         <ConnectPartnerPrompt />
       ) : (
         <>
+          <AskMemoriesSection
+            answer={answer}
+            loading={aiLoading}
+            onAsk={askMemoryQuestion}
+            onQuestionChange={setQuestion}
+            question={question}
+            searchReady={searchReady}
+            sources={sources}
+          />
+          <div className="flex justify-end">
+            <Button size="lg" onClick={() => setAddMemoryOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Add Memory
+            </Button>
+          </div>
+          <AddMemoryModal
+            error={memoryFormError}
+            indexing={indexing}
+            open={addMemoryOpen}
+            onCreate={createMemory}
+            onOpenChange={(open) => {
+              setAddMemoryOpen(open);
+              if (open) setMemoryFormError("");
+            }}
+            saving={saving}
+          />
           {unlockedNotice && (
             <p className="rounded-lg border border-pink-500/30 bg-pink-500/10 p-3 text-pink-500">
               {unlockedNotice}
             </p>
           )}
-          <MemoryTimeline memories={memories} saving={saving} onCreate={createMemory} />
+          <MemoryTimeline memories={memories} />
           <section className="space-y-4">
             <h2 className="text-xl font-semibold">Secret messages</h2>
             <form className="space-y-3 rounded-xl border border-border bg-card p-4" onSubmit={createSecretMessage}>
